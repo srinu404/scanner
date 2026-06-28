@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Barcode Scanner</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b1329;
+    --panel: #1c2541;
+    --panel-inner: #3a506b;
+    --border: rgba(212, 175, 55, 0.2); 
+    --accent: #5bc0be;
+    --completed: #10b981;
+    --pending: #ef4444;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --gold: #d4af37; 
+    --gold-hover: #f3e5ab;
+    --shadow: rgba(0, 0, 0, 0.4);
+  }
+
+  [data-theme="light"] {
+    --bg: #f4f6f9;
+    --panel: #ffffff;
+    --panel-inner: #e2e8f0;
+    --border: rgba(197, 160, 89, 0.4);
+    --accent: #0284c7;
+    --completed: #059669;
+    --pending: #dc2626;
+    --text: #1e293b;
+    --muted: #64748b;
+    --gold: #c5a059;
+    --gold-hover: #aa843d;
+    --shadow: rgba(148, 163, 184, 0.15);
+  }
+  
+  * { margin: 0; padding: 0; box-sizing: border-box; transition: background-color 0.2s, border-color 0.2s, color 0.2s; }
+  
+  body { 
+    background: var(--bg); 
+    color: var(--text); 
+    font-family: 'Inter', sans-serif; 
+    min-height: 100vh;
+    line-height: 1.4;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .container { max-width: 1280px; margin: 0 auto; padding: 24px 16px; position: relative; z-index: 1; }
+
+  /* ── TOP UTILITY BAR ── */
+  .top-utility-bar {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;
+  }
+
+  .theme-toggle-btn {
+    background: var(--panel); border: 1px solid var(--border); color: var(--gold);
+    padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; cursor: pointer;
+    display: flex; align-items: center; gap: 6px; box-shadow: 0 4px 6px var(--shadow);
+  }
+
+  /* ── HEADER ── */
+  .header { text-align: left; margin-bottom: 24px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+  .header h1 {
+    font-family: 'Cinzel', serif; font-size: 24px; font-weight: 700; 
+    color: transparent; background: linear-gradient(135deg, #fff 0%, var(--gold) 100%);
+    -webkit-background-clip: text; background-clip: text; letter-spacing: 0.5px;
+  }
+  [data-theme="light"] .header h1 {
+    background: linear-gradient(135deg, #1e293b 0%, var(--gold) 100%);
+    -webkit-background-clip: text; background-clip: text;
+  }
+  .header p { font-size: 11px; color: var(--muted); margin-top: 4px; letter-spacing: 1px; text-transform: uppercase; }
+
+  /* ── CONTROL ROW ── */
+  .control-row {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; gap: 12px; flex-wrap: wrap;
+  }
+  .btn-launch {
+    background: linear-gradient(135deg, var(--gold) 0%, #aa843d 100%);
+    border: none; color: #fff; padding: 12px 24px; font-weight: 600; font-size: 14px;
+    cursor: pointer; border-radius: 8px; display: flex; align-items: center; gap: 8px;
+    box-shadow: 0 4px 12px rgba(197, 160, 89, 0.25); width: 100%; justify-content: center;
+  }
+  
+  .btn-sidebar-open {
+    background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    padding: 12px 20px; font-size: 13px; font-weight: 500; border-radius: 8px; cursor: pointer;
+    display: flex; align-items: center; gap: 6px; box-shadow: 0 4px 6px var(--shadow); width: 100%; justify-content: center;
+  }
+
+  @media (min-width: 576px) {
+    .btn-launch, .btn-sidebar-open { width: auto; }
+    .header h1 { font-size: 30px; }
+  }
+
+  /* ── SLIDING CONFIGURATION SIDEBAR ── */
+  .sidebar-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(4px); z-index: 4000; display: none; opacity: 0;
+  }
+  .sidebar-overlay.open { display: block; opacity: 1; }
+  
+  .sidebar {
+    position: fixed; top: 0; right: -100%; width: 100%; max-width: 360px; height: 100%;
+    background: var(--panel); border-left: 1px solid var(--border); z-index: 4001;
+    padding: 24px 20px; display: flex; flex-direction: column; gap: 20px; box-shadow: -6px 0 24px rgba(0,0,0,0.3);
+    transition: right 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .sidebar.open { right: 0; }
+  .sidebar-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+  .sidebar-header h2 { font-family: 'Cinzel', serif; font-size: 16px; color: var(--gold); }
+  .btn-sidebar-close { background: transparent; border: none; color: var(--muted); font-size: 20px; cursor: pointer; }
+
+  .config-section-title { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .checkbox-group { display: flex; flex-direction: column; gap: 12px; }
+  .checkbox-label { font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  .checkbox-label input { accent-color: var(--gold); width: 16px; height: 16px; }
+
+  .rename-panel { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; flex: 1; }
+  .rename-box label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; }
+  .rename-box input { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; font-size: 13px; border-radius: 6px; outline: none; }
+
+  /* ── MAIN SCREEN REVIEW FORM PANEL ── */
+  .main-form-panel {
+    background: var(--panel); border: 1px solid var(--border); padding: 16px; border-radius: 12px; margin-bottom: 24px; box-shadow: 0 4px 15px var(--shadow); display: none; flex-direction: column; gap: 12px;
+  }
+  .main-form-panel.visible { display: flex; }
+  .form-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .main-form-panel label { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; display: block; }
+  .main-form-panel input { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 10px; font-size: 13px; border-radius: 6px; outline: none; }
+  .main-form-panel input:focus { border-color: var(--gold); }
+  .btn-submit-scan { background: var(--completed); color: #fff; border: none; padding: 12px; width: 100%; font-weight: 600; font-size: 14px; cursor: pointer; border-radius: 8px; margin-top: 4px; }
+  .btn-cancel-scan { background: transparent; color: var(--muted); border: 1px solid var(--border); padding: 10px; width: 100%; font-weight: 500; font-size: 13px; cursor: pointer; border-radius: 8px; }
+
+  /* ── RECORDS TABLE PANEL ── */
+  .section-title { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; font-family: 'Cinzel', serif; }
+  .record-count { background: rgba(212, 175, 55, 0.1); border: 1px solid var(--border); color: var(--gold); padding: 2px 10px; border-radius: 9999px; font-size: 11px; font-family: 'Inter', sans-serif; }
+
+  .table-wrap { overflow-x: auto; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); box-shadow: 0 4px 15px var(--shadow); }
+  table { width: 100%; table-layout: auto; border-collapse: collapse; font-size: 13px; }
+  thead { background: rgba(212, 175, 55, 0.02); border-bottom: 1px solid var(--border); }
+  thead th { padding: 12px 14px; text-align: left; color: var(--gold); font-size: 11px; font-weight: 600; text-transform: uppercase; white-space: nowrap; }
+  tbody tr { border-bottom: 1px solid rgba(212, 175, 55, 0.05); }
+  tbody tr:hover { background: rgba(212, 175, 55, 0.01); }
+  tbody td { padding: 12px 14px; color: var(--text); vertical-align: middle; white-space: nowrap; }
+  tbody td.mono { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+  
+  .edit-input { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 6px 10px; font-size: 12px; border-radius: 6px; outline: none; min-width: 100px; }
+  .action-cell { display: flex; gap: 6px; }
+  .btn-row { border: none; padding: 4px 10px; font-size: 11px; font-weight: 600; border-radius: 4px; cursor: pointer; }
+  .btn-edit-row { background: rgba(212, 175, 55, 0.12); color: var(--gold); border: 1px solid var(--border); }
+  .btn-save-row { background: var(--completed); color: #fff; }
+  .btn-del-row { background: rgba(239, 68, 68, 0.1); color: #f87171; border: 1px solid rgba(239,68,68,0.15); }
+
+  .empty-state { text-align: center; padding: 48px 16px; color: var(--muted); }
+  .empty-state div { font-size: 36px; margin-bottom: 12px; color: var(--gold); opacity: 0.5; }
+  .col-hidden { display: none !important; }
+
+  /* ── BOTTOM ACTIONS ── */
+  .actions { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+  .btn-action { padding: 12px 20px; border: none; font-family: 'Inter'; font-weight: 600; font-size: 13px; cursor: pointer; border-radius: 8px; display: flex; align-items: center; gap: 6px; flex: 1; justify-content: center; min-width: 140px; }
+  .btn-pdf { background: linear-gradient(135deg, var(--gold) 0%, #aa843d 100%); color: #fff; }
+  .btn-clear { background: var(--panel); color: var(--text); border: 1px solid var(--border); }
+
+  /* ── TOAST ── */
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); padding: 12px 24px; font-weight: 600; font-size: 13px; border-radius: 30px; display: none; z-index: 6000; box-shadow: 0 8px 20px rgba(0,0,0,0.3); text-align: center; white-space: nowrap; }
+
+  /* ── PHONE PORTRAIT OPTIMIZED SCANNER OVERLAY ── */
+  #scannerOverlay {
+    display: none; position: fixed; inset: 0; background: #000; z-index: 5000; flex-direction: column; justify-content: flex-start;
+  }
+  
+  .scanner-hud {
+    background: var(--bg); width: 100%; height: 100%; display: flex; flex-direction: column; padding: 16px; overflow-y: auto; justify-content: space-between;
+  }
+
+  /* ── MODE SELECTION TOGGLES ── */
+  .mode-selector-row {
+    display: flex; gap: 8px; width: 100%; max-width: 420px; margin: 0 auto 12px auto; background: var(--panel); border: 1px solid var(--border); padding: 4px; border-radius: 8px;
+  }
+  .btn-mode-pill {
+    flex: 1; border: none; background: transparent; color: var(--muted); padding: 8px 4px; font-size: 11px; font-weight: 600; font-family: 'Inter'; cursor: pointer; border-radius: 6px; text-align: center;
+  }
+  .btn-mode-pill.selected {
+    background: var(--gold); color: #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+  }
+
+  .step-bar { display: flex; gap: 6px; width: 100%; margin-bottom: 10px; }
+  .step-pill { flex: 1; text-align: center; padding: 8px 4px; border-radius: 6px; font-size: 10px; font-weight: 700; line-height: 1.2; }
+  .step-pill.active { background: rgba(212, 175, 55, 0.15); border: 1px solid var(--gold); color: var(--gold); }
+  .step-pill.done-sn { background: rgba(16, 185, 129, 0.15); border: 1px solid var(--completed); color: var(--completed); }
+  .step-pill.inactive { background: var(--panel); border: 1px solid var(--border); color: var(--muted); }
+
+  .instruction-bar {
+    width: 100%; text-align: center; font-size: 11px; font-weight: 600; padding: 8px; border-radius: 6px; margin-bottom: 10px;
+    border: 1px solid var(--border); background: rgba(212, 175, 55, 0.05); color: var(--gold);
+  }
+
+  /* ── CAMERA FRAMING & UTILITIES ── */
+  .video-container-wrapper { width: 100%; max-width: 420px; margin: 0 auto; position: relative; }
+  .video-frame {
+    position: relative; width: 100%; height: 180px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #000;
+  }
+  #scanVideo { width: 100%; height: 100%; object-fit: cover; display: block; }
+  
+  /* Viewfinder Brackets */
+  .hud-bracket { position: absolute; width: 18px; height: 18px; border-color: var(--gold); border-style: solid; z-index: 10; pointer-events: none;}
+  .hud-tl { top: 12px; left: 12px; border-width: 3px 0 0 3px; }
+  .hud-tr { top: 12px; right: 12px; border-width: 3px 3px 0 0; }
+  .hud-bl { bottom: 12px; left: 12px; border-width: 0 0 3px 3px; }
+  .hud-br { bottom: 12px; right: 12px; border-width: 0 3px 3px 0; }
+
+  /* Premium Linear Scanning Line Overlay */
+  .scanning-laser-line {
+    position: absolute; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent 15%, var(--gold) 50%, transparent 85%);
+    box-shadow: 0 0 10px var(--gold); z-index: 12; pointer-events: none; opacity: 0.8;
+    animation: slowScanSweep 2.5s ease-in-out infinite;
+  }
+  @keyframes slowScanSweep {
+    0% { top: 15px; }
+    50% { top: 165px; }
+    100% { top: 15px; }
+  }
+
+  /* Torch Trigger Component */
+  .torch-utility-row {
+    position: absolute; bottom: 12px; right: 12px; z-index: 15; display: none;
+  }
+  .btn-torch-toggle {
+    background: rgba(11, 19, 41, 0.75); border: 1px solid var(--border); color: #fff;
+    width: 36px; height: 36px; border-radius: 50%; cursor: pointer; font-size: 15px;
+    display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px);
+  }
+  .btn-torch-toggle.active {
+    background: var(--gold); color: #000; border-color: var(--gold);
+  }
+
+  /* Flash Frame Capture Sync */
+  .scan-flash-overlay { position: absolute; inset: 0; background: #fff; opacity: 0; z-index: 20; pointer-events: none; }
+  .scan-flash-overlay.flash { animation: triggerFlash 0.3s ease-out; }
+  @keyframes triggerFlash { 0% { opacity: 0.7; } 100% { opacity: 0; } }
+
+  .capture-row { display: flex; gap: 8px; width: 100%; max-width: 420px; margin: 10px auto 0 auto; }
+  .capture-box { flex: 1; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
+  .cap-label { font-size: 10px; font-weight: 600; color: var(--muted); margin-bottom: 2px; text-transform: uppercase; }
+  .cap-val { font-family: 'JetBrains Mono'; font-size: 12px; color: var(--completed); min-height: 16px; word-break: break-all; }
+
+  .btn-close-scan { background: transparent; color: var(--muted); border: 1px solid var(--border); padding: 10px; width: 100%; max-width: 420px; margin: 12px auto 0 auto; font-weight: 500; font-size: 13px; cursor: pointer; border-radius: 8px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="top-utility-bar">
+    <div></div>
+    <button class="theme-toggle-btn" onclick="toggleTheme()">
+      <span id="themeIcon">☀️</span> <span id="themeText">Light Mode</span>
+    </button>
+  </div>
+
+  <div class="header">
+    <h1>Barcode Scanner</h1>
+  </div>
+
+  <div class="control-row">
+    <button class="btn-launch" onclick="openScanner()">
+      📷  Scan
+    </button>
+    <button class="btn-sidebar-open" onclick="toggleSidebar(true)">
+      ✏️  Edit Column
+    </button>
+  </div>
+
+  <div class="main-form-panel" id="scanFormPanel">
+    <div class="form-grid-2">
+      <div>
+        <label id="lbl_m_sn">Serial Number</label>
+        <input type="text" id="manualSN">
+      </div>
+      <div id="manualMacWrapper">
+        <label id="lbl_m_mac">MAC Address</label>
+        <input type="text" id="manualMAC">
+      </div>
+    </div>
+    <div id="m_field_loc">
+      <label id="lbl_m_loc">Location</label>
+      <input type="text" id="manualLocation">
+    </div>
+    <div class="form-grid-2">
+      <div id="m_field_tech">
+        <label id="lbl_m_tech">Technician</label>
+        <input type="text" id="manualTech">
+      </div>
+      <div id="m_field_rem">
+        <label id="lbl_m_rem">Remarks</label>
+        <input type="text" id="manualRemarks">
+      </div>
+    </div>
+    <div class="form-grid-2" style="margin-top: 4px;">
+      <button class="btn-cancel-scan" onclick="cancelCapturedDataset()">Cancel</button>
+      <button class="btn-submit-scan" onclick="submitCapturedDataset()">➕ Confirm &amp; Save</button>
+    </div>
+  </div>
+
+  <div class="section-title">
+    <span>Records</span>
+    <span class="record-count" id="recCount">0 entries</span>
+  </div>
+
+  <div class="table-wrap">
+    <table id="recordTable">
+      <thead>
+        <tr>
+          <th style="width: 50px;">#</th>
+          <th id="th_sn">Serial Number</th>
+          <th id="th_mac">MAC Address</th>
+          <th id="th_loc" class="th-loc">Location</th>
+          <th id="th_tech" class="th-tech">Technician</th>
+          <th id="th_rem" class="th-rem">Remarks</th>
+          <th id="th_date" class="th-date" style="width: 110px;">Date</th>
+          <th style="width: 130px;">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="recordBody">
+        <tr id="emptyRow">
+          <td colspan="8">
+            <div class="empty-state">
+              <div>📜</div>
+              <p>No records parsed yet — launch utility</p>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="actions">
+    <button class="btn-action btn-pdf" onclick="exportPDF()">
+      🖨️ Save PDF
+    </button>
+    <button class="btn-action btn-clear" onclick="clearAll()">
+      🗑 Clear All
+    </button>
+  </div>
+</div>
+
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar(false)"></div>
+<div class="sidebar" id="sidebarConfig">
+  <div class="sidebar-header">
+    <h2>Column Name Configuration</h2>
+    <button class="btn-sidebar-close" onclick="toggleSidebar(false)">✕</button>
+  </div>
+  
+  <div class="config-section-title">Active Columns</div>
+  <div class="checkbox-group">
+    <label class="checkbox-label"><input type="checkbox" id="cfg_loc" checked onchange="updateColumnPreferences()"> <span id="lbl_loc">Location</span></label>
+    <label class="checkbox-label"><input type="checkbox" id="cfg_tech" checked onchange="updateColumnPreferences()"> <span id="lbl_tech">Technician</span></label>
+    <label class="checkbox-label"><input type="checkbox" id="cfg_rem" checked onchange="updateColumnPreferences()"> <span id="lbl_rem">Remarks</span></label>
+    <label class="checkbox-label"><input type="checkbox" id="cfg_date" checked onchange="updateColumnPreferences()"> <span id="lbl_date">Date</span></label>
+  </div>
+
+  <div class="config-section-title">Edit Name</div>
+  <div class="rename-panel">
+    <div class="rename-box"><label>S/N Header</label><input type="text" id="txt_h_sn" value="Serial Number" oninput="updateHeaderNames()"></div>
+    <div class="rename-box"><label>MAC Header</label><input type="text" id="txt_h_mac" value="MAC Address" oninput="updateHeaderNames()"></div>
+    <div class="rename-box"><label>Location Header</label><input type="text" id="txt_h_loc" value="Location" oninput="updateHeaderNames()"></div>
+    <div class="rename-box"><label>Technician Header</label><input type="text" id="txt_h_tech" value="Technician" oninput="updateHeaderNames()"></div>
+    <div class="rename-box"><label>Remarks Header</label><input type="text" id="txt_h_rem" value="Remarks" oninput="updateHeaderNames()"></div>
+    <div class="rename-box"><label>Date Header</label><input type="text" id="txt_h_date" value="Date" oninput="updateHeaderNames()"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div id="scannerOverlay">
+  <div class="scanner-hud">
+    
+    <div class="mode-selector-row">
+      <button class="btn-mode-pill selected" id="modeBothBtn" onclick="switchScanMode('both')">Scan S/N + MAC</button>
+      <button class="btn-mode-pill" id="modeSnBtn" onclick="switchScanMode('sn_only')">Scan S/N Only</button>
+    </div>
+
+    <div class="step-bar" id="stepPillWrapper">
+      <div class="step-pill active" id="stepSN">STEP 1<br>SERIAL NO</div>
+      <div style="display:flex;align-items:center;color:var(--muted);font-size:12px;" id="stepArrow">→</div>
+      <div class="step-pill inactive" id="stepMAC">STEP 2<br>MAC ADDR</div>
+    </div>
+
+    <div class="instruction-bar" id="scanMsg">🔍 POSITION BARCODE WITHIN VIEWPORT</div>
+
+    <div class="video-container-wrapper">
+      <div class="video-frame">
+        <div class="hud-bracket hud-tl"></div>
+        <div class="hud-bracket hud-tr"></div>
+        <div class="hud-bracket hud-bl"></div>
+        <div class="hud-bracket hud-br"></div>
+        <div class="scanning-laser-line" id="laserSweepLine"></div>
+        <div class="scan-flash-overlay" id="flashOverlay"></div>
+        
+        <div class="torch-utility-row" id="torchWrapper">
+          <button class="btn-torch-toggle" id="torchToggleBtn" onclick="toggleHardwareTorch()">🔦</button>
+        </div>
+
+        <video id="scanVideo" autoplay playsinline muted></video>
+      </div>
+    </div>
+
+    <div class="capture-row">
+      <div class="capture-box">
+        <div class="cap-label" id="capLblSN">S/N READOUT</div>
+        <div class="cap-val" id="previewSN">—</div>
+      </div>
+      <div class="capture-box" id="readoutMacBox">
+        <div class="cap-label" id="capLblMAC">MAC READOUT</div>
+        <div class="cap-val" id="previewMAC">—</div>
+      </div>
+    </div>
+
+    <button class="btn-close-scan" onclick="closeScanner()">Exit Scanner</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+<script>
+let records = [];
+let editingIndex = -1;
+const STORAGE_KEY = 'ap_scanner_records_v5';
+
+let showLoc = true, showTech = true, showRem = true, showDate = true;
+let hSN = "Serial Number", hMAC = "MAC Address", hLoc = "Location", hTech = "Technician", hRem = "Remarks", hDate = "Date";
+
+let scanMode = 'both'; 
+let scanStep = 'sn', scanDebounce = false, scanStream = null, scanFrame = null;
+let capturedSN = '', capturedMAC = '', isCameraFrozen = false, isTorchOn = false;
+
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+  } catch(e) {
+    showToast('Storage failure', 'danger');
+  }
+}
+
+function loadRecords() {
+  const savedTheme = localStorage.getItem('panel_theme') || 'dark';
+  document.body.setAttribute('data-theme', savedTheme);
+  updateThemeUI(savedTheme);
+
+  try {
+    const rawData = localStorage.getItem(STORAGE_KEY);
+    records = rawData ? JSON.parse(rawData) : [];
+  } catch(e) {
+    records = [];
+  }
+  
+  const savedConfig = localStorage.getItem(STORAGE_KEY + '_config');
+  if (savedConfig) {
+    const cfg = JSON.parse(savedConfig);
+    document.getElementById('cfg_loc').checked = cfg.loc ?? true;
+    document.getElementById('cfg_tech').checked = cfg.tech ?? true;
+    document.getElementById('cfg_rem').checked = cfg.rem ?? true;
+    document.getElementById('cfg_date').checked = cfg.date ?? true;
+    
+    if (cfg.names) {
+      document.getElementById('txt_h_sn').value = cfg.names.sn || hSN;
+      document.getElementById('txt_h_mac').value = cfg.names.mac || hMAC;
+      document.getElementById('txt_h_loc').value = cfg.names.loc || hLoc;
+      document.getElementById('txt_h_tech').value = cfg.names.tech || hTech;
+      document.getElementById('txt_h_rem').value = cfg.names.rem || hRem;
+      document.getElementById('txt_h_date').value = cfg.names.date || hDate;
+    }
+  }
+  updateColumnPreferences();
+}
+
+function toggleSidebar(open) {
+  const side = document.getElementById('sidebarConfig');
+  const overlay = document.getElementById('sidebarOverlay');
+  if(open) {
+    overlay.style.display = 'block';
+    setTimeout(() => { overlay.classList.add('open'); side.classList.add('open'); }, 10);
+  } else {
+    side.classList.remove('open'); overlay.classList.remove('open');
+    setTimeout(() => overlay.style.display = 'none', 250);
+  }
+}
+
+function toggleTheme() {
+  const current = document.body.getAttribute('data-theme') || 'dark';
+  const target = current === 'dark' ? 'light' : 'dark';
+  document.body.setAttribute('data-theme', target);
+  localStorage.setItem('panel_theme', target);
+  updateThemeUI(target);
+}
+
+function updateThemeUI(theme) {
+  const icon = document.getElementById('themeIcon');
+  const text = document.getElementById('themeText');
+  theme === 'light' ? (icon.textContent = '🌙', text.textContent = 'Dark Mode') : (icon.textContent = '☀️', text.textContent = 'Light Mode');
+}
+
+function updateHeaderNames() {
+  hSN = document.getElementById('txt_h_sn').value.trim() || "Serial Number";
+  hMAC = document.getElementById('txt_h_mac').value.trim() || "MAC Address";
+  hLoc = document.getElementById('txt_h_loc').value.trim() || "Location";
+  hTech = document.getElementById('txt_h_tech').value.trim() || "Technician";
+  hRem = document.getElementById('txt_h_rem').value.trim() || "Remarks";
+  hDate = document.getElementById('txt_h_date').value.trim() || "Date";
+
+  document.getElementById('lbl_loc').textContent = hLoc;
+  document.getElementById('lbl_tech').textContent = hTech;
+  document.getElementById('lbl_rem').textContent = hRem;
+  document.getElementById('lbl_date').textContent = hDate;
+
+  document.getElementById('th_sn').textContent = hSN;
+  document.getElementById('th_mac').textContent = hMAC;
+  document.getElementById('th_loc').textContent = hLoc;
+  document.getElementById('th_tech').textContent = hTech;
+  document.getElementById('th_rem').textContent = hRem;
+  document.getElementById('th_date').textContent = hDate;
+
+  document.getElementById('lbl_m_sn').textContent = hSN;
+  document.getElementById('lbl_m_mac').textContent = hMAC;
+  document.getElementById('lbl_m_loc').textContent = hLoc;
+  document.getElementById('lbl_m_tech').textContent = hTech;
+  document.getElementById('lbl_m_rem').textContent = hRem;
+  
+  document.getElementById('capLblSN').textContent = hSN + " READOUT";
+  document.getElementById('capLblMAC').textContent = hMAC + " READOUT";
+
+  saveConfigurationPreferences();
+}
+
+function updateColumnPreferences() {
+  showLoc = document.getElementById('cfg_loc').checked;
+  showTech = document.getElementById('cfg_tech').checked;
+  showRem = document.getElementById('cfg_rem').checked;
+  showDate = document.getElementById('cfg_date').checked;
+
+  saveConfigurationPreferences();
+
+  document.getElementById('m_field_loc').style.display = showLoc ? 'block' : 'none';
+  document.getElementById('m_field_tech').style.display = showTech ? 'block' : 'none';
+  document.getElementById('m_field_rem').style.display = showRem ? 'block' : 'none';
+
+  updateHeaderNames();
+  renderTable();
+}
+
+function saveConfigurationPreferences() {
+  const cfgObj = {
+    loc: showLoc, tech: showTech, rem: showRem, date: showDate,
+    names: { sn: hSN, mac: hMAC, loc: hLoc, tech: hTech, rem: hRem, date: hDate }
+  };
+  localStorage.setItem(STORAGE_KEY + '_config', JSON.stringify(cfgObj));
+}
+
+function renderTable() {
+  const tbody = document.getElementById('recordBody');
+  const count = document.getElementById('recCount');
+  count.textContent = `${records.length} entr${records.length === 1 ? 'y' : 'ies'}`;
+
+  document.getElementById('th_loc').className = showLoc ? 'th-loc' : 'th-loc col-hidden';
+  document.getElementById('th_tech').className = showTech ? 'th-tech' : 'th-tech col-hidden';
+  document.getElementById('th_rem').className = showRem ? 'th-rem' : 'th-rem col-hidden';
+  document.getElementById('th_date').className = showDate ? 'th-date' : 'th-date col-hidden';
+
+  let columnsCount = 4 + (showLoc?1:0) + (showTech?1:0) + (showRem?1:0) + (showDate?1:0);
+
+  if (records.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="${columnsCount}"><div class="empty-state"><div>📜</div><p>No records dataset registered.</p></div></td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = records.map((r, i) => {
+    if (editingIndex === i) {
+      return `
+        <tr>
+          <td class="mono" style="color:var(--muted)">${i + 1}</td>
+          <td><input type="text" class="edit-input" id="editSN_${i}" value="${r.sn}"></td>
+          <td><input type="text" class="edit-input" id="editMAC_${i}" value="${r.mac}"></td>
+          <td class="${showLoc ? '' : 'col-hidden'}"><input type="text" class="edit-input" id="editLoc_${i}" value="${r.location || ''}"></td>
+          <td class="${showTech ? '' : 'col-hidden'}"><input type="text" class="edit-input" id="editTech_${i}" value="${r.technician || ''}"></td>
+          <td class="${showRem ? '' : 'col-hidden'}"><input type="text" class="edit-input" id="editRem_${i}" value="${r.remarks || ''}"></td>
+          <td class="mono ${showDate ? '' : 'col-hidden'}" style="font-size:12px;color:var(--muted)">${r.date}</td>
+          <td>
+            <div class="action-cell">
+              <button class="btn-row btn-save-row" onclick="saveRow(${i})">Save</button>
+              <button class="btn-row btn-del-row" onclick="cancelEdit()">X</button>
+            </div>
+          </td>
+        </tr>`;
+    } else {
+      return `
+        <tr>
+          <td class="mono" style="color:var(--muted)">${i + 1}</td>
+          <td class="mono">${r.sn}</td>
+          <td class="mono">${r.mac}</td>
+          <td class="${showLoc ? '' : 'col-hidden'}">${r.location || '—'}</td>
+          <td class="${showTech ? '' : 'col-hidden'}">${r.technician || '—'}</td>
+          <td class="${showRem ? '' : 'col-hidden'}">${r.remarks || '—'}</td>
+          <td class="mono ${showDate ? '' : 'col-hidden'}" style="font-size:12px;color:var(--muted)">${r.date}</td>
+          <td>
+            <div class="action-cell">
+              <button class="btn-row btn-edit-row" onclick="startEdit(${i})">Edit</button>
+              <button class="btn-row btn-del-row" onclick="deleteRecord(${i})">Del</button>
+            </div>
+          </td>
+        </tr>`;
+    }
+  }).join('');
+}
+
+function startEdit(index) { editingIndex = index; renderTable(); }
+function cancelEdit() { editingIndex = -1; renderTable(); }
+
+function saveRow(index) {
+  const nextSN = document.getElementById(`editSN_${index}`).value.trim().toUpperCase();
+  const nextMAC = document.getElementById(`editMAC_${index}`).value.trim().toUpperCase().replace(/[^0-9A-F]/gi,'');
+  if(!nextSN) return showToast('Required fields missing', 'danger');
+
+  records[index].sn = nextSN;
+  records[index].mac = nextMAC || '—';
+  if(showLoc) records[index].location = document.getElementById(`editLoc_${index}`).value.trim();
+  if(showTech) records[index].technician = document.getElementById(`editTech_${index}`).value.trim();
+  if(showRem) records[index].remarks = document.getElementById(`editRem_${index}`).value.trim();
+
+  editingIndex = -1; save(); renderTable();
+  showToast('Entry parsed successfully', 'success');
+}
+
+function deleteRecord(i) { records.splice(i, 1); save(); renderTable(); showToast('Entry dropped.', 'warning'); }
+function clearAll() {
+  if (records.length === 0) return showToast('Nothing to clear', 'warning');
+  if (!confirm('Clear parsed log dataset permanently?')) return;
+  records = []; localStorage.removeItem(STORAGE_KEY); renderTable();
+}
+
+function openScanner() {
+  scanStep = 'sn'; scanDebounce = false; capturedSN = ''; capturedMAC = ''; isCameraFrozen = false; isTorchOn = false;
+  document.getElementById('previewSN').textContent  = '—';
+  document.getElementById('previewMAC').textContent = '—';
+  document.getElementById('manualSN').value = '';
+  document.getElementById('manualMAC').value = '';
+  document.getElementById('manualLocation').value = '';
+  document.getElementById('manualTech').value = '';
+  document.getElementById('manualRemarks').value = '';
+  document.getElementById('torchToggleBtn').classList.remove('active');
+  document.getElementById('laserSweepLine').style.display = 'block';
+  document.getElementById('scanFormPanel').classList.remove('visible');
+  document.getElementById('scannerOverlay').style.display = 'flex';
+  switchScanMode(scanMode); 
+  startCamera();
+}
+
+function closeScanner() {
+  isTorchOn = false;
+  if (scanFrame) cancelAnimationFrame(scanFrame);
+  if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+  document.getElementById('scannerOverlay').style.display = 'none';
+}
+
+function switchScanMode(mode) {
+  scanMode = mode;
+  const bothBtn = document.getElementById('modeBothBtn');
+  const snBtn = document.getElementById('modeSnBtn');
+  const stepArrow = document.getElementById('stepArrow');
+  const stepMAC = document.getElementById('stepMAC');
+  const readoutMacBox = document.getElementById('readoutMacBox');
+  const manualMacWrapper = document.getElementById('manualMacWrapper');
+
+  if(mode === 'both') {
+    bothBtn.classList.add('selected');
+    snBtn.classList.remove('selected');
+    stepArrow.style.display = 'flex';
+    stepMAC.style.display = 'block';
+    readoutMacBox.style.display = 'block';
+    manualMacWrapper.style.display = 'block';
+  } else {
+    snBtn.classList.add('selected');
+    bothBtn.classList.remove('selected');
+    stepArrow.style.display = 'none';
+    stepMAC.style.display = 'none';
+    readoutMacBox.style.display = 'none';
+    manualMacWrapper.style.display = 'none';
+  }
+  
+  if(!isCameraFrozen) {
+    scanStep = 'sn';
+    setScanStep('sn');
+  }
+}
+
+async function startCamera() {
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+    });
+    const vid = document.getElementById('scanVideo');
+    vid.srcObject = scanStream;
+    await vid.play();
+
+    const track = scanStream.getVideoTracks()[0];
+    const capabilities = track.getCapabilities ? track.getCapabilities() : {};
+    if (capabilities.torch) {
+      document.getElementById('torchWrapper').style.display = 'block';
+    } else {
+      document.getElementById('torchWrapper').style.display = 'none';
+    }
+
+    if ('BarcodeDetector' in window) {
+      const det = new BarcodeDetector({ formats: ['code_128','code_39','code_93','qr_code'] });
+      (async function loop() {
+        if (!scanStream || isCameraFrozen) return;
+        try { const r = await det.detect(vid); if (r.length) handleScan(r[0].rawValue); } catch(e) {}
+        scanFrame = requestAnimationFrame(loop);
+      })();
+    }
+  } catch(e) {
+    showToast('Camera access blocked.', 'warning');
+  }
+}
+
+async function toggleHardwareTorch() {
+  if (!scanStream) return;
+  const track = scanStream.getVideoTracks()[0];
+  try {
+    isTorchOn = !isTorchOn;
+    await track.applyConstraints({ advanced: [{ torch: isTorchOn }] });
+    const btn = document.getElementById('torchToggleBtn');
+    if (isTorchOn) {
+      btn.classList.add('active');
+    } else {
+      btn.classList.remove('active');
+    }
+  } catch (err) {
+    showToast('Torch mode unsupported', 'warning');
+  }
+}
+
+function setScanStep(step) {
+  const msg = document.getElementById('scanMsg');
+  const s1  = document.getElementById('stepSN');
+  const s2  = document.getElementById('stepMAC');
+  
+  if (step === 'sn') {
+    msg.textContent = `🔍 STEP 1 — ALIGN ${hSN.toUpperCase()} BARCODE`;
+    s1.className = 'step-pill active'; s2.className = 'step-pill inactive';
+  } else if(step === 'mac') {
+    msg.textContent = `⚡ S/N READ — STEP 2: ALIGN ${hMAC.toUpperCase()}`;
+    s1.className = 'step-pill done-sn'; s2.className = 'step-pill active';
+  }
+}
+
+function triggerNativeFlashFeedback() {
+  const flash = document.getElementById('flashOverlay');
+  flash.classList.add('flash');
+  setTimeout(() => flash.classList.remove('flash'), 300);
+}
+
+function handleScan(raw) {
+  if (scanDebounce || isCameraFrozen) return;
+  raw = raw.trim().toUpperCase();
+
+  if (scanStep === 'sn') {
+    const m = raw.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/i) || raw.match(/[A-Z0-9]{8,15}/i);
+    if (m) {
+      scanDebounce = true;
+      triggerNativeFlashFeedback();
+      capturedSN = m[0].toUpperCase();
+      
+      // Instantly push values to both HUD preview box and input elements
+      document.getElementById('previewSN').textContent = capturedSN;
+      document.getElementById('manualSN').value = capturedSN;
+      
+      if (scanMode === 'sn_only') {
+        setTimeout(showReviewPanel, 350);
+      } else {
+        scanStep = 'mac';
+        setScanStep('mac');
+        setTimeout(() => { scanDebounce = false; }, 1000);
+      }
+    }
+  } else if (scanStep === 'mac' && scanMode === 'both') {
+    let cleanMac = raw.replace(/[.:\-\s]/g,'');
+    let m = cleanMac.match(/[0-9A-Fa-f]{12}/);
+    if (m) {
+      scanDebounce = true;
+      triggerNativeFlashFeedback();
+      capturedMAC = m[0].toUpperCase();
+      
+      // Push text onto HUD box readout and manual form input instantly
+      document.getElementById('previewMAC').textContent = capturedMAC;
+      document.getElementById('manualMAC').value = capturedMAC;
+      
+      setTimeout(showReviewPanel, 350);
+    }
+  }
+}
+
+function showReviewPanel() {
+  closeScanner(); 
+  document.getElementById('scanFormPanel').classList.add('visible'); 
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function cancelCapturedDataset() {
+  document.getElementById('scanFormPanel').classList.remove('visible');
+  showToast('Scan canceled', 'warning');
+}
+
+function submitCapturedDataset() {
+  const sn = document.getElementById('manualSN').value.trim().toUpperCase();
+  const mac = scanMode === 'both' ? document.getElementById('manualMAC').value.trim().toUpperCase().replace(/[^0-9A-F]/gi,'') : '—';
+  
+  if(!sn) return showToast('Serial entry missing', 'danger');
+
+  const loc = showLoc ? document.getElementById('manualLocation').value.trim() : '';
+  const tech = showTech ? document.getElementById('manualTech').value.trim() : '';
+  const rem = showRem ? document.getElementById('manualRemarks').value.trim() : '';
+
+  const today = new Date().toLocaleDateString('en-CA');
+  records.push({ sn, mac: mac || '—', location: loc, technician: tech, remarks: rem, date: today });
+  
+  save(); 
+  renderTable();
+  showToast('Dataset committed successfully', 'success');
+  document.getElementById('scanFormPanel').classList.remove('visible');
+}
+
+function exportPDF() {
+  if (records.length === 0) return showToast('No records detected', 'warning');
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+  const headerRow = ['#', hSN, hMAC];
+  if (showLoc) headerRow.push(hLoc);
+  if (showTech) headerRow.push(hTech);
+  if (showRem) headerRow.push(hRem);
+  if (showDate) headerRow.push(hDate);
+
+  const body = records.map((r, i) => {
+    const dataRow = [i + 1, r.sn || '—', r.mac || '—'];
+    if (showLoc) dataRow.push(r.location || '—');
+    if (showTech) dataRow.push(r.technician || '—');
+    if (showRem) dataRow.push(r.remarks || '—');
+    if (showDate) dataRow.push(r.date || '—');
+    return dataRow;
+  });
+
+  doc.autoTable({
+    head: [headerRow], body, startY: 12, theme: 'grid',
+    styles: { font: 'courier', fontSize: 8.5, cellPadding: 3 },
+    headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold' }
+  });
+  doc.save(`Operational_Log_${new Date().toISOString().slice(0,10)}.pdf`);
+}
+
+function showToast(msg, type) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.display = 'block';
+  t.style.background = type === 'success' ? '#10b981' : type === 'warning' ? '#f59e0b' : '#ef4444';
+  t.style.color = '#fff';
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => { t.style.display = 'none'; }, 2500);
+}
+
+window.addEventListener('DOMContentLoaded', loadRecords);
+</script>
+</body>
+</html>
